@@ -5,7 +5,10 @@ import numpy as np
 from scipy import sparse
 from collections import defaultdict
 from itertools import combinations
-import psutil
+try:
+    import psutil
+except ImportError:
+    psutil = None
 import time
 import os
 
@@ -42,10 +45,10 @@ def convert_to_sparse(data):
     
     """
     # remove the last column
-    data_usefull = np.delete(data, 2, 1)
+    data_useful = np.delete(data, 2, 1)
     # -1 so we have 0 -> id 0
-    row = (data_usefull[:, 1] - 1).astype(np.int32, copy=False)
-    column = (data_usefull[:, 0] - 1).astype(np.int32, copy=False)
+    row = (data_useful[:, 1] - 1).astype(np.int32, copy=False)
+    column = (data_useful[:, 0] - 1).astype(np.int32, copy=False)
 
     # data needs to be fully 1
     value = np.ones(len(row), dtype=np.float32)
@@ -155,6 +158,10 @@ def verify_and_save(sparse_csr, candidates, output_file="result.txt"):
 
     return found_count
 
+def get_ram(): # RAM in MB (added safeguard if import fails)
+    if psutil is None:
+        return 0.0
+    return psutil.Process(os.getpid()).memory_info().rss / 1024 ** 2
 
 def main():
     total_start = time.perf_counter()
@@ -164,9 +171,11 @@ def main():
     seed = args.seed
     comments = not args.quiet
     t0 = time.perf_counter()
-    data = loading_data("Data/user_movie_rating.npy")
+    data_path = "Data/user_movie_rating.npy" if os.path.exists(
+        "Data/user_movie_rating.npy") else "user_movie_rating.npy"
+    data = loading_data(data_path)
     elapsed_time = time.perf_counter() - t0
-    current_ram = psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2) # RAM in MB
+    current_ram = get_ram()
     peak_ram_mb = max(peak_ram_mb, current_ram)
     if comments:
         print(f"[Load data] Time: {elapsed_time:.2f}s | Current RAM: {current_ram:.1f} MB | Peak RAM: {peak_ram_mb:.1f} MB")
@@ -174,7 +183,7 @@ def main():
     t0 = time.perf_counter()
     sparse_data = convert_to_sparse(data)
     elapsed_time = time.perf_counter() - t0
-    current_ram = psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2) # RAM in MB
+    current_ram = get_ram()
     peak_ram_mb = max(peak_ram_mb, current_ram)
     if comments:
         print(f"[Convert to sparse] Time: {elapsed_time:.2f}s | Current RAM: {current_ram:.1f} MB | Peak RAM: {peak_ram_mb:.1f} MB")
@@ -184,7 +193,7 @@ def main():
     n = 150 # 125
     minhash_matrix = minhash(sparse_data, n, seed)
     elapsed_time = time.perf_counter() - t0
-    current_ram = psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2) # RAM in MB
+    current_ram = get_ram()
     peak_ram_mb = max(peak_ram_mb, current_ram)
     if comments:
         print(f"[Minhash] Time: {elapsed_time:.2f}s | Current RAM: {current_ram:.1f} MB | Peak RAM: {peak_ram_mb:.1f} MB")
@@ -198,7 +207,7 @@ def main():
     if comments:
         print(f"Candidates: {len(candidates)}")
     elapsed_time = time.perf_counter() - t0
-    current_ram = psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2) # RAM in MB
+    current_ram = get_ram()
     peak_ram_mb = max(peak_ram_mb, current_ram)
     if comments:
         print(f"[LSH] Time: {elapsed_time:.2f}s | Current RAM: {current_ram:.1f} MB | Peak RAM: {peak_ram_mb:.1f} MB")
@@ -209,7 +218,7 @@ def main():
     if comments:
         print(f"Verified pairs: {found}")
     elapsed_time = time.perf_counter() - t0
-    current_ram = psutil.Process(os.getpid()).memory_info().rss / (1024 ** 2) # RAM in MB
+    current_ram = get_ram()
     peak_ram_mb = max(peak_ram_mb, current_ram)
     if comments:
         print(f"[Verify & save] Time: {elapsed_time:.2f}s | Current RAM: {current_ram:.1f} MB | Peak RAM: {peak_ram_mb:.1f} MB")
